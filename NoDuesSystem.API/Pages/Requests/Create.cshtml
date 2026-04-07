@@ -1,0 +1,287 @@
+@page
+@model CreateRequestModel
+@{
+    ViewData["Title"] = "Submit New Request";
+}
+
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-plus me-2"></i>Submit New No Dues Request
+        </h1>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-file-alt me-2"></i>Request Information
+                </h5>
+            </div>
+            <div class="card-body">
+                <form id="createRequestForm">
+                    <div class="mb-3">
+                        <label for="lastWorkingDate" class="form-label">Last Working Date <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="lastWorkingDate" name="lastWorkingDate" required>
+                        <div class="form-text">Select your expected last working date</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="reason" class="form-label">Reason for Leaving <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="reason" name="reason" rows="4" maxlength="500" required
+                                  placeholder="Please provide the reason for your no dues request (e.g., resignation, transfer, etc.)"></textarea>
+                        <div class="form-text">
+                            <span id="reasonCount">0</span>/500 characters
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info">
+                        <h6><i class="fas fa-info-circle me-2"></i>What happens next?</h6>
+                        <ul class="mb-0">
+                            <li>Your request will be submitted to all relevant departments</li>
+                            <li>Each department will review and approve/reject your request</li>
+                            <li>You will receive notifications for each approval/rejection</li>
+                            <li>Once all required departments approve, your request will be completed</li>
+                        </ul>
+                    </div>
+
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a href="/Requests" class="btn btn-secondary me-md-2">
+                            <i class="fas fa-arrow-left me-2"></i>Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary" id="submitBtn">
+                            <i class="fas fa-paper-plane me-2"></i>Submit Request
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Departments Preview -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-building me-2"></i>Departments for Approval
+                </h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-3">Your request will be sent to the following departments for approval:</p>
+                <div id="departmentsList">
+                    <div class="text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading departments...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function() {
+            loadDepartments();
+            setupFormValidation();
+            setupCharacterCount();
+            setMinDate();
+        });
+
+        function setMinDate() {
+            // Set minimum date to today
+            const today = new Date().toISOString().split('T')[0];
+            $('#lastWorkingDate').attr('min', today);
+        }
+
+        function setupCharacterCount() {
+            $('#reason').on('input', function() {
+                const count = $(this).val().length;
+                $('#reasonCount').text(count);
+                
+                if (count > 450) {
+                    $('#reasonCount').addClass('text-warning');
+                } else {
+                    $('#reasonCount').removeClass('text-warning');
+                }
+            });
+        }
+
+        function setupFormValidation() {
+            $('#createRequestForm').on('submit', function(e) {
+                e.preventDefault();
+                
+                if (validateForm()) {
+                    submitRequest();
+                }
+            });
+        }
+
+        function validateForm() {
+            let isValid = true;
+            
+            // Clear previous validation states
+            $('.is-invalid').removeClass('is-invalid');
+            $('.invalid-feedback').remove();
+            
+            // Validate last working date
+            const lastWorkingDate = $('#lastWorkingDate').val();
+            if (!lastWorkingDate) {
+                showFieldError('lastWorkingDate', 'Last working date is required');
+                isValid = false;
+            } else {
+                const selectedDate = new Date(lastWorkingDate);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                
+                if (selectedDate < today) {
+                    showFieldError('lastWorkingDate', 'Last working date cannot be in the past');
+                    isValid = false;
+                }
+            }
+            
+            // Validate reason
+            const reason = $('#reason').val().trim();
+            if (!reason) {
+                showFieldError('reason', 'Reason is required');
+                isValid = false;
+            } else if (reason.length < 10) {
+                showFieldError('reason', 'Reason must be at least 10 characters long');
+                isValid = false;
+            }
+            
+            return isValid;
+        }
+
+        function showFieldError(fieldId, message) {
+            const field = $('#' + fieldId);
+            field.addClass('is-invalid');
+            field.after(`<div class="invalid-feedback">${message}</div>`);
+        }
+
+        function submitRequest() {
+            const submitBtn = $('#submitBtn');
+            const originalText = submitBtn.html();
+            
+            // Disable button and show loading
+            submitBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-2"></i>Submitting...');
+            
+            const requestData = {
+                lastWorkingDate: $('#lastWorkingDate').val(),
+                reason: $('#reason').val().trim()
+            };
+            
+            $.ajax({
+                url: API_BASE_URL + '/nodues/requests',
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(requestData)
+            })
+            .done(function(response) {
+                showAlert('Request submitted successfully! Request Number: ' + response.requestNumber, 'success');
+                
+                // Redirect to requests page after 2 seconds
+                setTimeout(function() {
+                    window.location.href = '/Requests';
+                }, 2000);
+            })
+            .fail(function(xhr) {
+                console.error('Failed to submit request:', xhr.responseText);
+                let errorMessage = 'Failed to submit request. Please try again.';
+                
+                if (xhr.responseJSON && xhr.responseJSON.message) {
+                    errorMessage = xhr.responseJSON.message;
+                }
+                
+                showAlert(errorMessage, 'danger');
+            })
+            .always(function() {
+                // Re-enable button
+                submitBtn.prop('disabled', false).html(originalText);
+            });
+        }
+
+        function loadDepartments() {
+            $.get(API_BASE_URL + '/department/active')
+                .done(function(departments) {
+                    displayDepartments(departments);
+                })
+                .fail(function() {
+                    $('#departmentsList').html('<div class="text-danger">Failed to load departments</div>');
+                });
+        }
+
+        function displayDepartments(departments) {
+            const container = $('#departmentsList');
+            container.empty();
+            
+            if (departments.length === 0) {
+                container.html('<div class="text-muted">No departments configured</div>');
+                return;
+            }
+            
+            const sortedDepartments = departments.sort((a, b) => a.sortOrder - b.sortOrder);
+            
+            sortedDepartments.forEach(function(dept, index) {
+                const isRequired = dept.isRequired;
+                const badge = isRequired ? 
+                    '<span class="badge bg-danger ms-2">Required</span>' : 
+                    '<span class="badge bg-secondary ms-2">Optional</span>';
+                
+                const item = `
+                    <div class="d-flex align-items-center mb-2 p-3 border rounded ${isRequired ? 'border-danger' : 'border-secondary'}">
+                        <div class="me-3">
+                            <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" 
+                                 style="width: 40px; height: 40px; font-weight: bold;">
+                                ${index + 1}
+                            </div>
+                        </div>
+                        <div class="flex-grow-1">
+                            <h6 class="mb-1">${dept.name} (${dept.code})</h6>
+                            <p class="mb-0 text-muted small">${dept.description || 'No description available'}</p>
+                            ${dept.approverName ? `<small class="text-info">Approver: ${dept.approverName}</small>` : ''}
+                        </div>
+                        <div>
+                            ${badge}
+                        </div>
+                    </div>
+                `;
+                
+                container.append(item);
+            });
+            
+            // Add summary
+            const requiredCount = departments.filter(d => d.isRequired).length;
+            const totalCount = departments.length;
+            
+            container.append(`
+                <div class="alert alert-light mt-3">
+                    <small>
+                        <i class="fas fa-info-circle me-1"></i>
+                        <strong>${requiredCount}</strong> required departments out of <strong>${totalCount}</strong> total departments
+                    </small>
+                </div>
+            `);
+        }
+
+        function showAlert(message, type) {
+            const alert = `
+                <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            `;
+            
+            // Insert alert at the top of the page
+            $('.container-fluid main').prepend(alert);
+            
+            // Auto-dismiss success alerts after 5 seconds
+            if (type === 'success') {
+                setTimeout(function() {
+                    $('.alert-success').alert('close');
+                }, 5000);
+            }
+        }
+    </script>
+}

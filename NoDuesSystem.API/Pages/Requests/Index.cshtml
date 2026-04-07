@@ -1,0 +1,346 @@
+@page
+@model RequestsIndexModel
+@{
+    ViewData["Title"] = "My Requests";
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>
+                <i class="fas fa-file-alt me-2"></i>My Requests
+            </h1>
+            <a href="/Requests/Create" class="btn btn-primary">
+                <i class="fas fa-plus me-2"></i>Submit New Request
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Section -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <label for="statusFilter" class="form-label">Status</label>
+                        <select id="statusFilter" class="form-select">
+                            <option value="">All Statuses</option>
+                            <option value="Pending">Pending</option>
+                            <option value="InProgress">In Progress</option>
+                            <option value="Approved">Approved</option>
+                            <option value="Rejected">Rejected</option>
+                            <option value="Cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="searchTerm" class="form-label">Search</label>
+                        <input type="text" id="searchTerm" class="form-control" placeholder="Search by request number...">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button type="button" class="btn btn-outline-primary me-2" onclick="applyFilters()">
+                            <i class="fas fa-search me-1"></i>Search
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="clearFilters()">
+                            <i class="fas fa-times me-1"></i>Clear
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Requests Table -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover" id="requestsTable">
+                        <thead>
+                            <tr>
+                                <th>Request Number</th>
+                                <th>Submission Date</th>
+                                <th>Last Working Date</th>
+                                <th>Status</th>
+                                <th>Progress</th>
+                                <th>Completion</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td colspan="7" class="text-center">
+                                    <div class="spinner-border text-primary" role="status">
+                                        <span class="visually-hidden">Loading...</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Request Details Modal -->
+<div class="modal fade" id="requestDetailsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Request Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="requestDetailsContent">
+                <!-- Content will be loaded dynamically -->
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let requestsTable;
+
+        $(document).ready(function() {
+            initializeTable();
+            loadRequests();
+        });
+
+        function initializeTable() {
+            requestsTable = $('#requestsTable').DataTable({
+                responsive: true,
+                pageLength: 10,
+                order: [[1, 'desc']], // Sort by submission date descending
+                columnDefs: [
+                    { orderable: false, targets: [4, 6] } // Disable sorting for progress and actions columns
+                ]
+            });
+        }
+
+        function loadRequests(status = '') {
+            const url = status ? `${API_BASE_URL}/nodues/my-requests?status=${status}` : `${API_BASE_URL}/nodues/my-requests`;
+            
+            $.get(url)
+                .done(function(requests) {
+                    updateRequestsTable(requests);
+                })
+                .fail(function(xhr) {
+                    console.error('Failed to load requests:', xhr.responseText);
+                    showAlert('Failed to load requests', 'danger');
+                });
+        }
+
+        function updateRequestsTable(requests) {
+            requestsTable.clear();
+
+            requests.forEach(function(request) {
+                const statusBadge = getStatusBadge(request.status);
+                const progressBar = createProgressBar(request.completionPercentage);
+                const actions = createActionButtons(request);
+
+                requestsTable.row.add([
+                    `<a href="#" onclick="viewRequestDetails(${request.id})">${request.requestNumber}</a>`,
+                    formatDate(request.requestDate),
+                    request.lastWorkingDate ? formatDate(request.lastWorkingDate) : '-',
+                    statusBadge,
+                    progressBar,
+                    request.completedAt ? formatDate(request.completedAt) : '-',
+                    actions
+                ]);
+            });
+
+            requestsTable.draw();
+        }
+
+        function createProgressBar(percentage) {
+            const progressClass = getProgressBarClass(percentage);
+            return `
+                <div class="progress" style="height: 20px;">
+                    <div class="progress-bar ${progressClass}" role="progressbar" 
+                         style="width: ${percentage}%" aria-valuenow="${percentage}" 
+                         aria-valuemin="0" aria-valuemax="100">
+                        ${Math.round(percentage)}%
+                    </div>
+                </div>
+            `;
+        }
+
+        function createActionButtons(request) {
+            let buttons = `
+                <button class="btn btn-sm btn-outline-primary me-1" onclick="viewRequestDetails(${request.id})" title="View Details">
+                    <i class="fas fa-eye"></i>
+                </button>
+            `;
+
+            if (request.status === 'Pending' || request.status === 'InProgress') {
+                buttons += `
+                    <button class="btn btn-sm btn-outline-danger" onclick="cancelRequest(${request.id})" title="Cancel Request">
+                        <i class="fas fa-times"></i>
+                    </button>
+                `;
+            }
+
+            return buttons;
+        }
+
+        function viewRequestDetails(requestId) {
+            $.get(`${API_BASE_URL}/nodues/requests/${requestId}`)
+                .done(function(request) {
+                    displayRequestDetails(request);
+                    $('#requestDetailsModal').modal('show');
+                })
+                .fail(function(xhr) {
+                    console.error('Failed to load request details:', xhr.responseText);
+                    showAlert('Failed to load request details', 'danger');
+                });
+        }
+
+        function displayRequestDetails(request) {
+            const content = `
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Request Information</h6>
+                        <table class="table table-sm">
+                            <tr><td><strong>Request Number:</strong></td><td>${request.requestNumber}</td></tr>
+                            <tr><td><strong>Employee:</strong></td><td>${request.employeeName}</td></tr>
+                            <tr><td><strong>Department:</strong></td><td>${request.employeeDepartment || '-'}</td></tr>
+                            <tr><td><strong>Submission Date:</strong></td><td>${formatDate(request.requestDate)}</td></tr>
+                            <tr><td><strong>Last Working Date:</strong></td><td>${request.lastWorkingDate ? formatDate(request.lastWorkingDate) : '-'}</td></tr>
+                            <tr><td><strong>Status:</strong></td><td>${getStatusBadge(request.status)}</td></tr>
+                            <tr><td><strong>Reason:</strong></td><td>${request.reason || '-'}</td></tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Progress Overview</h6>
+                        <div class="mb-3">
+                            ${createProgressBar(request.completionPercentage)}
+                        </div>
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <div class="text-success"><strong>${request.approvals.filter(a => a.status === 'Approved').length}</strong></div>
+                                <small>Approved</small>
+                            </div>
+                            <div class="col-4">
+                                <div class="text-warning"><strong>${request.approvals.filter(a => a.status === 'Pending').length}</strong></div>
+                                <small>Pending</small>
+                            </div>
+                            <div class="col-4">
+                                <div class="text-danger"><strong>${request.approvals.filter(a => a.status === 'Rejected').length}</strong></div>
+                                <small>Rejected</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <hr>
+                <h6>Department-wise Approval Status</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Department</th>
+                                <th>Status</th>
+                                <th>Approver</th>
+                                <th>Date</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${request.approvals.map(approval => `
+                                <tr>
+                                    <td>${approval.departmentName}</td>
+                                    <td>${getStatusBadge(approval.status)}</td>
+                                    <td>${approval.approverName || '-'}</td>
+                                    <td>${approval.approvedAt ? formatDate(approval.approvedAt) : '-'}</td>
+                                    <td>${approval.remarks || '-'}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            
+            $('#requestDetailsContent').html(content);
+        }
+
+        function cancelRequest(requestId) {
+            if (!confirm('Are you sure you want to cancel this request?')) {
+                return;
+            }
+
+            $.ajax({
+                url: `${API_BASE_URL}/nodues/requests/${requestId}/cancel`,
+                type: 'PUT'
+            })
+            .done(function() {
+                showAlert('Request cancelled successfully', 'success');
+                loadRequests($('#statusFilter').val());
+            })
+            .fail(function(xhr) {
+                console.error('Failed to cancel request:', xhr.responseText);
+                showAlert('Failed to cancel request', 'danger');
+            });
+        }
+
+        function applyFilters() {
+            const status = $('#statusFilter').val();
+            const searchTerm = $('#searchTerm').val();
+            
+            loadRequests(status);
+            
+            if (searchTerm) {
+                requestsTable.search(searchTerm).draw();
+            }
+        }
+
+        function clearFilters() {
+            $('#statusFilter').val('');
+            $('#searchTerm').val('');
+            requestsTable.search('').draw();
+            loadRequests();
+        }
+
+        function getStatusBadge(status) {
+            const statusClasses = {
+                'Pending': 'bg-secondary',
+                'InProgress': 'bg-warning text-dark',
+                'Approved': 'bg-success',
+                'Rejected': 'bg-danger',
+                'Cancelled': 'bg-dark'
+            };
+            
+            return `<span class="badge ${statusClasses[status] || 'bg-secondary'}">${status}</span>`;
+        }
+
+        function getProgressBarClass(percentage) {
+            if (percentage >= 100) return 'bg-success';
+            if (percentage >= 75) return 'bg-info';
+            if (percentage >= 50) return 'bg-warning';
+            return 'bg-danger';
+        }
+
+        function formatDate(dateString) {
+            return new Date(dateString).toLocaleDateString();
+        }
+
+        function showAlert(message, type) {
+            const alert = `
+                <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            `;
+            
+            // Insert alert at the top of the page
+            $('.container-fluid main').prepend(alert);
+            
+            // Auto-dismiss after 5 seconds
+            setTimeout(function() {
+                $('.alert').alert('close');
+            }, 5000);
+        }
+    </script>
+}

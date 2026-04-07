@@ -1,0 +1,290 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-tachometer-alt me-2"></i>Dashboard
+        </h1>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row mb-4" id="statsCards">
+    <div class="col-md-3 mb-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title" id="totalRequests">0</h4>
+                        <p class="card-text">Total Requests</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-file-alt fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title" id="pendingRequests">0</h4>
+                        <p class="card-text">Pending Requests</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-clock fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title" id="approvedRequests">0</h4>
+                        <p class="card-text">Approved Requests</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-check-circle fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title" id="pendingApprovals">0</h4>
+                        <p class="card-text">Pending Approvals</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-user-check fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-bolt me-2"></i>Quick Actions
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4 mb-2">
+                        <a href="/Requests/Create" class="btn btn-primary btn-lg w-100">
+                            <i class="fas fa-plus me-2"></i>Submit New Request
+                        </a>
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <a href="/Requests" class="btn btn-outline-primary btn-lg w-100">
+                            <i class="fas fa-list me-2"></i>View My Requests
+                        </a>
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <a href="/Approvals" class="btn btn-outline-success btn-lg w-100">
+                            <i class="fas fa-check me-2"></i>Review Approvals
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Requests -->
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-history me-2"></i>Recent Requests
+                </h5>
+                <a href="/Requests" class="btn btn-sm btn-outline-primary">View All</a>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover" id="recentRequestsTable">
+                        <thead>
+                            <tr>
+                                <th>Request #</th>
+                                <th>Date</th>
+                                <th>Status</th>
+                                <th>Progress</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td colspan="5" class="text-center text-muted">Loading...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-exclamation-circle me-2"></i>Pending Approvals
+                </h5>
+            </div>
+            <div class="card-body">
+                <div id="pendingApprovalsList">
+                    <div class="text-center text-muted">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function() {
+            loadDashboardData();
+        });
+
+        function loadDashboardData() {
+            // Load dashboard statistics
+            $.get(API_BASE_URL + '/nodues/dashboard/stats')
+                .done(function(stats) {
+                    updateStatsCards(stats);
+                })
+                .fail(function() {
+                    console.error('Failed to load dashboard stats');
+                });
+
+            // Load recent requests
+            $.get(API_BASE_URL + '/nodues/my-requests')
+                .done(function(requests) {
+                    updateRecentRequestsTable(requests.slice(0, 5));
+                })
+                .fail(function() {
+                    console.error('Failed to load recent requests');
+                });
+
+            // Load pending approvals
+            $.get(API_BASE_URL + '/nodues/pending-approvals')
+                .done(function(approvals) {
+                    updatePendingApprovalsList(approvals.slice(0, 5));
+                })
+                .fail(function() {
+                    console.error('Failed to load pending approvals');
+                });
+        }
+
+        function updateStatsCards(stats) {
+            $('#totalRequests').text(stats.totalRequests || stats.myRequests || 0);
+            $('#pendingRequests').text(stats.pendingRequests || 0);
+            $('#approvedRequests').text(stats.approvedRequests || 0);
+            $('#pendingApprovals').text(stats.pendingApprovals || 0);
+        }
+
+        function updateRecentRequestsTable(requests) {
+            const tbody = $('#recentRequestsTable tbody');
+            tbody.empty();
+
+            if (requests.length === 0) {
+                tbody.append('<tr><td colspan="5" class="text-center text-muted">No requests found</td></tr>');
+                return;
+            }
+
+            requests.forEach(function(request) {
+                const statusBadge = getStatusBadge(request.status);
+                const progressBar = `
+                    <div class="progress" style="height: 20px;">
+                        <div class="progress-bar ${getProgressBarClass(request.completionPercentage)}" 
+                             role="progressbar" style="width: ${request.completionPercentage}%">
+                            ${Math.round(request.completionPercentage)}%
+                        </div>
+                    </div>
+                `;
+
+                const row = `
+                    <tr>
+                        <td><a href="/Requests/Details/${request.id}">${request.requestNumber}</a></td>
+                        <td>${formatDate(request.requestDate)}</td>
+                        <td>${statusBadge}</td>
+                        <td>${progressBar}</td>
+                        <td>
+                            <a href="/Requests/Details/${request.id}" class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                        </td>
+                    </tr>
+                `;
+                tbody.append(row);
+            });
+        }
+
+        function updatePendingApprovalsList(approvals) {
+            const container = $('#pendingApprovalsList');
+            container.empty();
+
+            if (approvals.length === 0) {
+                container.append('<div class="text-center text-muted">No pending approvals</div>');
+                return;
+            }
+
+            approvals.forEach(function(approval) {
+                const item = `
+                    <div class="d-flex justify-content-between align-items-center mb-2 p-2 border rounded">
+                        <div>
+                            <strong>${approval.requestNumber}</strong><br>
+                            <small class="text-muted">${approval.employeeName}</small><br>
+                            <small class="text-primary">${approval.departmentName}</small>
+                        </div>
+                        <div>
+                            <a href="/Approvals/Review/${approval.requestId}?departmentId=${approval.departmentId}" 
+                               class="btn btn-sm btn-success">
+                                <i class="fas fa-check"></i>
+                            </a>
+                        </div>
+                    </div>
+                `;
+                container.append(item);
+            });
+        }
+
+        function getStatusBadge(status) {
+            const statusClasses = {
+                'Pending': 'bg-secondary',
+                'InProgress': 'bg-warning',
+                'Approved': 'bg-success',
+                'Rejected': 'bg-danger',
+                'Cancelled': 'bg-dark'
+            };
+            
+            return `<span class="badge ${statusClasses[status] || 'bg-secondary'}">${status}</span>`;
+        }
+
+        function getProgressBarClass(percentage) {
+            if (percentage >= 100) return 'bg-success';
+            if (percentage >= 75) return 'bg-info';
+            if (percentage >= 50) return 'bg-warning';
+            return 'bg-danger';
+        }
+
+        function formatDate(dateString) {
+            return new Date(dateString).toLocaleDateString();
+        }
+    </script>
+}
